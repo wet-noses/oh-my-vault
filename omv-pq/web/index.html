@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oh My Vault — Шифрование файлов</title>
+<link rel="icon" href="/mark.svg">
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+ <symbol id="lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="11" rx="2.5"/><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 15v2.5"/></symbol>
+ <symbol id="unlock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="11" rx="2.5"/><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0M12 15v2.5"/></symbol>
+ <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9a2.8 2.8 0 1 1 4.1 2.7c-1.1.6-1.4 1-1.4 2M12 17h.01"/></symbol>
+ <symbol id="folder" viewBox="0 0 24 24"><path d="M2.5 6a2 2 0 0 1 2-2H9l2.5 2.7H20a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H4.5a2 2 0 0 1-2-2ZM3 10h18"/></symbol>
+ <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4c0-.7-.5-1-1-1H5a2 2 0 0 0-2 2v10c0 .6.4 1 1 1h1"/></symbol>
+ <symbol id="x" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+ <symbol id="ok" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+ <symbol id="exit" viewBox="0 0 24 24"><path d="M11 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h6m-2-8h12m-5-5 5 5-5 5"/></symbol>
+ <symbol id="key" viewBox="0 0 24 24"><path d="M20 4a6 6 0 0 0-10 6L2 18v4h5v-3h3v-3l4-3a6 6 0 0 0 6-9Z"/><circle cx="16.5" cy="7.5" r="1"/></symbol>
+ <symbol id="file" viewBox="0 0 24 24"><path d="M5 4a2 2 0 0 1 2-2h7l5 5v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2ZM13 2v6h6M8 13h8m-8 4h5"/></symbol>
+ <symbol id="chip" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></symbol>
+ <symbol id="shield" viewBox="0 0 24 24"><path d="m12 2 8 3v6c0 5-3 8-8 11-5-3-8-6-8-11V5Z"/><path d="m8 11 3 3 5-5"/></symbol>
+</svg>
+<header><div class="top">
+ <div class="logo"><img src="/mark.svg" alt="" width="36" height="36">Oh My Vault</div>
+ <div class="right"><span class="device" id="device"><i></i><span id="connected">Проверка USB…</span></span>
+ <button class="plain" id="helpBtn" aria-label="Справка"><svg><use href="#help"/></svg><span>Справка</span></button></div>
+</div></header>
+<main>
+ <h1>Шифрование файлов</h1>
+ <div class="layout">
+ <section class="work" aria-label="Обработка файла">
+  <div class="tabs" role="group" aria-label="Режим">
+   <button id="encrypt" aria-pressed="true"><svg><use href="#lock"/></svg>Зашифровать</button>
+   <button id="decrypt" aria-pressed="false"><svg><use href="#unlock"/></svg>Расшифровать</button>
+  </div>
+  <input hidden type="file" id="picker">
+  <div id="drop">
+   <button class="dropstart" id="browse">
+    <svg id="art" viewBox="0 0 184 118" fill="none" aria-hidden="true">
+     <defs>
+      <linearGradient id="rear" x2="0.9" y2="1"><stop stop-color="#289c88"/><stop offset="1" stop-color="#0b564e"/></linearGradient>
+      <linearGradient id="face" x1="0.18" y1="0" x2="0.72" y2="1"><stop stop-color="#99e8d2"/><stop offset="1" stop-color="#45b49c"/></linearGradient>
+      <linearGradient id="seal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#21665c"/><stop offset="1" stop-color="#0b3633"/></linearGradient>
+      <radialGradient id="ground"><stop stop-color="#095449" stop-opacity=".23"/><stop offset="1" stop-color="#095449" stop-opacity="0"/></radialGradient>
+     </defs>
+     <ellipse cx="92" cy="105" rx="81" ry="11" fill="url(#ground)"/>
+     <g stroke="#66bda9" stroke-linecap="round" stroke-width="1.8"><path d="M24 49h8m-4-4v8m127-26h10m-5-5v10M21 86h5m-2.5-2.5v5"/><circle cx="43" cy="17" r="2"/><circle cx="167" cy="67" r="2.4"/></g>
+     <path d="M36 36a7 7 0 0 1 7-8h29l11 9h51q8 0 8 8l-1 48q0 8-8 8H50q-7 0-8-7Z" fill="url(#rear)" stroke="#187364"/>
+     <g transform="rotate(-11 91 56)"><rect x="57" y="15" width="72" height="73" rx="6" fill="#c6e8df" stroke="#71b4a9"/></g>
+     <g transform="rotate(8 95 50)">
+      <path d="M65 11q0-5 5-5h48l16 16v61H65Z" fill="white" stroke="#92c6bd"/><path d="M118 6v11q0 5 5 5h11" fill="#d2eee6" stroke="#92c6bd"/>
+      <path d="M77 23h21m-21 9h44M77 41h31" stroke="#bbdcd4" stroke-width="3" stroke-linecap="round"/>
+     </g>
+     <path d="M42 93l4-34q.5-7 8-7h38l10-8h40q9 0 7 9l-7 42q-1 7-9 7H50q-9 0-8-9Z" fill="url(#face)" stroke="#369c85"/>
+     <path d="M48 59q1-5 7-5h38l10-8h39q6 0 5 6" stroke="#d4fff4" stroke-width="1.6"/>
+     <path d="M52 91h25" stroke="#158875" stroke-opacity=".5" stroke-width="3" stroke-linecap="round"/>
+     <g transform="translate(125 83)"><circle cy="2" r="24" fill="#115749" opacity=".3"/><circle r="23" fill="url(#seal)" stroke="#baeee0" stroke-width="1.5"/><svg x="-12" y="-13" width="24" height="25" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use id="artMode" href="#lock"/></svg></g>
+    </svg>
+    <strong>Перетащите файл сюда</strong><span>или <b>выберите на компьютере</b></span>
+   </button>
+   <div id="selected" hidden>
+    <button id="remove" class="icon" aria-label="Убрать файл"><svg><use href="#x"/></svg></button>
+    <div class="filebadge"><svg><use id="fileIcon" href="#file"/></svg></div>
+    <strong id="filename" dir="auto"></strong><small id="meta"></small>
+    <progress hidden id="bar" max="100"></progress>
+    <span id="caption" role="status"></span>
+    <button id="reveal" class="link" hidden>Показать в Finder</button>
+   </div>
+  </div>
+  <div class="folder"><svg><use href="#folder"/></svg><div><span>Сохранить в</span><strong id="folderName">Загрузки</strong></div><button id="choose" class="link">Изменить</button></div>
+  <p id="error" role="alert" hidden></p>
+  <button id="action" disabled><svg><use id="actionIcon" href="#lock"/></svg><span id="actionText">Зашифровать файл</span></button>
+ </section>
+ <aside>
+  <div class="keycard">
+   <svg class="wave" id="waves" viewBox="0 0 360 236" preserveAspectRatio="none" aria-hidden="true"></svg>
+   <div class="keyhead"><svg><use href="#key"/></svg>Открытый ключ</div>
+   <h2>OMV PQ</h2>
+   <div class="algo">ML-KEM-768 <span>+</span> P-256</div>
+   <div class="fp"><span>Отпечаток SHA-256</span><div><code id="finger">•••• •••• … •••• ••••</code><button class="icon" id="copy" title="Скопировать полный отпечаток" aria-label="Скопировать полный отпечаток"><svg><use id="copyIcon" href="#copy"/></svg></button></div></div>
+  </div>
+  <div class="notes">
+   <div class="note"><svg><use id="hintIcon" href="#chip"/></svg><div><h3 id="hintTitle">Плата не нужна</h3><p id="hint">Для шифрования достаточно открытого ключа. Плата понадобится при расшифровке.</p></div></div>
+   <div class="note"><svg><use href="#shield"/></svg><div><h3>Оригинал сохранится</h3><p id="format">Вы получите отдельный файл с расширением .omvpq.</p></div></div>
+  </div>
+ </aside>
+ </div>
+ <footer><span><i></i>Локально на этом Mac</span><button class="plain" id="quit"><svg><use href="#exit"/></svg>Завершить сеанс</button></footer>
+</main>
+<dialog id="guide">
+ <button class="icon close" aria-label="Закрыть" id="close"><svg><use href="#x"/></svg></button>
+ <h2>Как пользоваться</h2>
+ <h3>Шифрование</h3><p>Выберите один файл или перетащите его из Finder. Измените папку сохранения, если нужно. Зашифрованная копия получит расширение .omvpq.</p>
+ <h3>Расшифровка</h3><p>Подключите свою плату по USB. Выберите файл OMV PQ и введите пользовательский PIN OpenPGP на экране платы. Браузер никогда не запрашивает PIN.</p>
+ <h3>Отпечаток открытого ключа</h3><code id="digest"></code>
+ <p>Это экспериментальный формат OMV PQ. Файлы GnuPG и зашифрованные разделы microSD здесь не открываются. При потере платы доступ к файлам можно утратить. Храните отдельную резервную копию.</p>
+ <p>Обработка идёт на Mac. Для результата нужно свободное место в выбранной папке. После работы завершите сеанс.</p>
+</dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>
