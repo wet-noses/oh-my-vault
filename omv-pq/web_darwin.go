@@ -12,12 +12,13 @@ int omvDevice(void);
 */
 import "C"
 import (
+	"path/filepath"
 	"runtime"
 	"unsafe"
 )
 
 func init() {
-	if webKeySHA != "" {
+	if webMode == "app" {
 		runtime.LockOSThread()
 	}
 }
@@ -34,3 +35,5 @@ func chooseFolder() string {
 }
 func showFile(path string)  { s := C.CString(path); defer C.free(unsafe.Pointer(s)); C.omvShow(s) }
 func deviceConnected() bool { return C.omvDevice() == 1 }
+
+func downloadFolder(home string) string { return filepath.Join(home, "Downloads") }

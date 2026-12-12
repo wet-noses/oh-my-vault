@@ -20,10 +20,8 @@ func appFixture(t *testing.T) *webApp {
 	t.Helper()
 	k := fixture(t)
 	pub := k.PublicKey().Bytes()
-	a, err := newWeb("127.0.0.1:55335", t.TempDir(), pub, fmt.Sprintf("%x", sha256.Sum256(pub)))
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := emptyApp(t)
+	confirm(t, a, pub)
 	a.detect = func() bool { return true }
 	a.unlock = func(w []byte) ([]byte, error) {
 		return hpke.Open(k, hpke.HKDFSHA256(), hpke.AES256GCM(), []byte(info), w)
@@ -34,6 +32,8 @@ func call(a *webApp, path, mode, name string, b []byte, mods ...func(*http.Reque
 	r := httptest.NewRequest("POST", "http://"+a.host+path, bytes.NewReader(b))
 	r.Header.Set("Origin", "http://"+a.host)
 	r.Header.Set("X-OMV-Session", a.token)
+	r.Header.Set("X-OMV-Key", a.st.Key)
+	r.Header.Set("X-OMV-Current", a.st.Key)
 	r.Header.Set("X-OMV-Mode", mode)
 	r.Header.Set("X-OMV-Name", url.PathEscape(name))
 	r.Header.Set("Content-Type", "application/octet-stream")
@@ -98,9 +98,6 @@ func TestWebFlow(t *testing.T) {
 }
 func TestWebBoundaries(t *testing.T) {
 	a := appFixture(t)
-	if _, err := newWeb(a.host, a.st.Folder, a.pub, strings.Repeat("0", 64)); err == nil {
-		t.Fatal("accepted wrong key")
-	}
 	for _, m := range []func(*http.Request){
 		func(r *http.Request) { r.Host = "localhost" },
 		func(r *http.Request) { r.Header.Set("Origin", "https://external.invalid") },
@@ -151,9 +148,10 @@ func TestPublicFileWithCLI(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	a, e := newWeb("127.0.0.1:55335", t.TempDir(), b, os.Getenv("OMV_SHA"))
-	if e != nil {
-		t.Fatal(e)
+	a := emptyApp(t)
+	confirm(t, a, b)
+	if a.st.Key != os.Getenv("OMV_SHA") {
+		t.Fatal("unexpected public key")
 	}
 	if w := call(a, "/run", "encrypt", "test.txt", []byte("hello")); w.Code != 200 {
 		t.Fatal(w.Body.String())
@@ -166,5 +164,123 @@ func TestPublicFileWithCLI(t *testing.T) {
 	h := make([]byte, headerSize)
 	if _, e = io.ReadFull(in, h); e != nil || string(h[:8]) != magic {
 		t.Fatal("bad header")
+	}
+}
+
+func emptyApp(t *testing.T) *webApp {
+	t.Helper()
+	a := newWeb("127.0.0.1:55335", t.TempDir(), filepath.Join(t.TempDir(), "OMV", "recipient-v1"))
+	a.detect = func() bool { return false }
+	return a
+}
+func tokenKey(id string) func(*http.Request) {
+	return func(r *http.Request) { r.Header.Set("X-OMV-Key", id) }
+}
+func confirm(t *testing.T, a *webApp, b []byte) {
+	t.Helper()
+	id := fmt.Sprintf("%x", sha256.Sum256(b))
+	result := call(a, "/key/preview", "", "", b)
+	if result.Code != 200 || strings.TrimSpace(result.Body.String()) != `"`+id+`"` {
+		t.Fatal(result.Body)
+	}
+	w := call(a, "/key/save", "", "", nil, tokenKey(id))
+	if w.Code != 200 || a.st.Key != id {
+		t.Fatal(w.Body)
+	}
+}
+func TestRecipientLifecycle(t *testing.T) {
+	a := emptyApp(t)
+	pub := fixture(t).PublicKey().Bytes()
+	if a.st.Key != "" || a.pub != nil {
+		t.Fatal("app includes a key")
+	}
+	if call(a, "/run", "encrypt", "x", []byte("test")).Code != 400 {
+		t.Fatal("encrypt without public key")
+	}
+	if list, _ := os.ReadDir(a.st.Folder); len(list) != 0 {
+		t.Fatal("file created")
+	}
+	if call(a, "/key/preview", "", "", pub).Code != 200 || a.st.Key != "" {
+		t.Fatal("preview was activated")
+	}
+	if call(a, "/key/save", "", "", nil, tokenKey("invalid")).Code != 400 {
+		t.Fatal("wrong confirmation")
+	}
+	if call(a, "/run", "encrypt", "x", nil, tokenKey(fingerprint(pub))).Code != 400 {
+		t.Fatal("unconfirmed key")
+	}
+	confirm(t, a, pub)
+	saved := newWeb(a.host, a.st.Folder, a.keyPath)
+	if saved.st.Key != fingerprint(pub) || !bytes.Equal(saved.pub, pub) {
+		t.Fatal("restart")
+	}
+	var exported []byte
+	w := call(a, "/key/export", "", "", nil)
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &exported) != nil || !bytes.Equal(exported, pub) {
+		t.Fatal("export")
+	}
+	for _, bad := range [][]byte{nil, []byte("ssh-ed25519"), pub[:1248], make([]byte, pkSize), bytes.Repeat([]byte{0xff}, pkSize), append(bytes.Clone(pub), 0)} {
+		if call(a, "/key/preview", "", "", bad).Code != 400 || !bytes.Equal(a.pub, pub) {
+			t.Fatal("bad key imported")
+		}
+	}
+	other, err := hpke.MLKEM768P256().GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := other.PublicKey().Bytes()
+	a.readBoard = func() ([]byte, error) { return next, nil }
+	if call(a, "/key/device", "", "", nil).Code != 200 || a.st.Key != fingerprint(pub) {
+		t.Fatal("device changed recipient")
+	}
+	if call(a, "/key/save", "", "", nil, tokenKey(fingerprint(next))).Code != 200 {
+		t.Fatal("device import")
+	}
+	if call(saved, "/run", "encrypt", "x", nil).Code != 400 {
+		t.Fatal("stale session")
+	}
+	if call(a, "/run", "encrypt", "x", nil, tokenKey(fingerprint(pub))).Code != 400 {
+		t.Fatal("stale tab")
+	}
+	if call(a, "/key/remove", "", "", nil).Code != 200 {
+		t.Fatal("remove")
+	}
+	if _, err := os.Stat(a.keyPath); !os.IsNotExist(err) {
+		t.Fatal("key retained")
+	}
+	if call(a, "/run", "encrypt", "x", nil).Code != 400 {
+		t.Fatal("removed key reused")
+	}
+}
+func TestKeyDamageAndRecovery(t *testing.T) {
+	a := appFixture(t)
+	pub := a.pub
+	if err := os.WriteFile(a.keyPath, append(bytes.Clone(pub), bytes.Repeat([]byte("0"), 64)...), 0600); err != nil {
+		t.Fatal(err)
+	}
+	b := newWeb(a.host, a.st.Folder, a.keyPath)
+	if b.st.KeyWarning == "" || b.st.Key != "" {
+		t.Fatal("bad record accepted")
+	}
+	if call(a, "/run", "encrypt", "z", nil).Code != 400 {
+		t.Fatal("unverified key")
+	}
+	confirm(t, a, pub)
+	if w := call(a, "/run", "encrypt", "z", []byte("keep me")); w.Code != 200 {
+		t.Fatal(w.Body)
+	}
+	cipher, err := os.ReadFile(a.lastPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if call(a, "/key/remove", "", "", nil).Code != 200 {
+		t.Fatal("remove")
+	}
+	if w := call(a, "/run", "decrypt", "z.omvpq", cipher); w.Code != 200 {
+		t.Fatal(w.Body)
+	}
+	plain, err := os.ReadFile(a.lastPath)
+	if err != nil || string(plain) != "keep me" {
+		t.Fatal("cannot decrypt without public key")
 	}
 }

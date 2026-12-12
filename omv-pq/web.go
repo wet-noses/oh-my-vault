@@ -1,9 +1,7 @@
 package main
 
 import (
-	"crypto/hpke"
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/subtle"
 	"embed"
 	"encoding/hex"
@@ -16,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -24,49 +23,48 @@ import (
 	"unicode/utf8"
 )
 
-// An empty fingerprint keeps the original command-line interface.
-var webKeySHA string
+// Desktop packages set webMode at link time. CLI builds retain the original commands.
+var webMode string
+var errDeviceAccess = errors.New("Нет доступа к WebCCID. Проверьте права на устройство и подключите плату заново.")
 
 //go:embed web/index.html web/app.css web/app.js web/mark.svg
 var site embed.FS
 
 type state struct {
-	Stage  string `json:"stage"`
-	Folder string `json:"folder"`
-	Key    string `json:"key"`
-	Device bool   `json:"device"`
-	Done   int64  `json:"done"`
-	Total  int64  `json:"total"`
+	Stage      string `json:"stage"`
+	Folder     string `json:"folder"`
+	Key        string `json:"key"`
+	KeyWarning string `json:"keyWarning"`
+	Device     bool   `json:"device"`
+	Done       int64  `json:"done"`
+	Total      int64  `json:"total"`
 }
 type webApp struct {
-	mu          sync.Mutex
-	host, token string
-	st          state
-	pub         []byte
-	unlock      func([]byte) ([]byte, error)
-	choose      func() string
-	detect      func() bool
-	reveal      func(string)
-	stop        func()
-	lastPath    string
-	canceled    atomic.Bool
-	seen        atomic.Int64
+	mu           sync.Mutex
+	host, token  string
+	st           state
+	pub, pending []byte
+	keyPath      string
+	readBoard    func() ([]byte, error)
+	unlock       func([]byte) ([]byte, error)
+	choose       func() string
+	detect       func() bool
+	reveal       func(string)
+	stop         func()
+	lastPath     string
+	canceled     atomic.Bool
+	seen         atomic.Int64
 }
 
-func newWeb(host, folder string, pub []byte, expected string) (*webApp, error) {
-	if len(pub) != pkSize || fmt.Sprintf("%x", sha256.Sum256(pub)) != expected {
-		return nil, errors.New("Не удалось проверить открытый ключ board.pub")
-	}
-	if _, err := hpke.MLKEM768P256().NewPublicKey(pub); err != nil {
-		return nil, err
-	}
+func newWeb(host, folder, keyPath string) *webApp {
 	var secret [32]byte
 	rand.Read(secret[:])
-	a := &webApp{host: host, token: hex.EncodeToString(secret[:]), pub: pub,
-		st:     state{Folder: folder, Key: expected, Stage: "idle"},
+	a := &webApp{host: host, token: hex.EncodeToString(secret[:]), keyPath: keyPath, readBoard: func() ([]byte, error) { return board(2, nil) },
+		st:     state{Folder: folder, Stage: "idle"},
 		detect: deviceConnected, choose: chooseFolder, reveal: showFile, unlock: func(w []byte) ([]byte, error) { return board(3, w) }}
 	a.seen.Store(time.Now().Unix())
-	return a, nil
+	a.refreshKey()
+	return a
 }
 func answer(w http.ResponseWriter, data any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -114,8 +112,12 @@ func (a *webApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.seen.Store(time.Now().Unix())
-	if r.URL.Path != "/run" && r.ContentLength != 0 {
+	if r.URL.Path != "/run" && r.URL.Path != "/key/preview" && r.ContentLength != 0 {
 		problem(w, "Недопустимый запрос")
+		return
+	}
+	if r.URL.Path == "/key/preview" || r.URL.Path == "/key/device" {
+		a.previewKey(w, r)
 		return
 	}
 	if r.URL.Path == "/state" {
@@ -141,6 +143,9 @@ func (a *webApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.URL.Path {
+	case "/key/save", "/key/remove", "/key/export":
+		defer a.mu.Unlock()
+		a.changeKey(w, r)
 	case "/quit":
 		a.st.Stage = "quit"
 		a.mu.Unlock()
@@ -168,6 +173,19 @@ func (a *webApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.mu.Unlock()
 		answer(w, s)
 	case "/run":
+		if r.Header.Get("X-OMV-Mode") == "encrypt" {
+			a.refreshKey()
+			if a.st.Key == "" {
+				a.mu.Unlock()
+				problem(w, "Сначала добавьте открытый ключ OMV PQ.")
+				return
+			}
+			if r.Header.Get("X-OMV-Key") != a.st.Key {
+				a.mu.Unlock()
+				problem(w, errStale.Error())
+				return
+			}
+		}
 		dir := a.st.Folder
 		a.st.Stage = "working"
 		a.st.Total = r.ContentLength
@@ -185,7 +203,7 @@ func (a *webApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func fileName(raw string, enc bool) (string, error) {
 	name, err := url.PathUnescape(raw)
 	if err != nil || !utf8.ValidString(name) || name == "" || strings.ContainsAny(name, "/\\:") || name == "." || name == ".." || strings.IndexFunc(name, func(c rune) bool { return unicode.IsControl(c) || unicode.Is(unicode.Cf, c) }) != -1 {
-		return "", errors.New("Измените имя файла в Finder и выберите его заново.")
+		return "", errors.New("Измените имя файла и выберите его заново.")
 	}
 	if enc {
 		name += ".omvpq"
@@ -200,8 +218,11 @@ func fileName(raw string, enc bool) (string, error) {
 	if strings.HasPrefix(name, ".") {
 		name = "_" + name
 	}
+	if (runtime.GOOS == "windows" && strings.ContainsAny(name, `<>|"*?`)) || !filepath.IsLocal(name) || strings.TrimRight(name, ". ") != name {
+		return "", errors.New("Недопустимое имя файла.")
+	}
 	if len(name) > 255 {
-		return "", errors.New("Сократите имя файла в Finder.")
+		return "", errors.New("Сократите имя файла.")
 	}
 	return name, nil
 }
@@ -300,6 +321,8 @@ func explain(err error) string {
 	switch {
 	case errors.Is(err, invalid):
 		return "Не удалось проверить файл. Нужен неповреждённый файл OMV PQ."
+	case errors.Is(err, errDeviceAccess):
+		return errDeviceAccess.Error()
 	case errors.Is(err, os.ErrPermission):
 		return "Нет доступа к папке. Разрешите запись или выберите другую папку."
 	case strings.Contains(err.Error(), "no space left"):
@@ -319,16 +342,12 @@ func explain(err error) string {
 }
 
 func launchWeb() {
-	exe, err := os.Executable()
+	config, err := os.UserConfigDir()
 	if err != nil {
-		alert("Не удалось определить путь приложения.")
+		alert("Не удалось открыть папку настроек пользователя.")
 		return
 	}
-	pub, err := os.ReadFile(filepath.Join(filepath.Dir(exe), "../Resources/board.pub"))
-	if err != nil {
-		alert("В приложении нет открытого ключа board.pub.")
-		return
-	}
+	keyPath := filepath.Join(config, "OhMyVault", "recipient-v1")
 	home, err := os.UserHomeDir()
 	if err != nil {
 		alert(err.Error())
@@ -340,11 +359,7 @@ func launchWeb() {
 		return
 	}
 	defer ln.Close()
-	a, err := newWeb(ln.Addr().String(), filepath.Join(home, "Downloads"), pub, webKeySHA)
-	if err != nil {
-		alert(err.Error())
-		return
-	}
+	a := newWeb(ln.Addr().String(), downloadFolder(home), keyPath)
 	srv := &http.Server{Handler: a, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16384}
 	a.stop = func() { srv.Close() }
 	go func() {

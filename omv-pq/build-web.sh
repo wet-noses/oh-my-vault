@@ -1,20 +1,15 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
-pub=${1:?Usage: build-web.sh board.pub new-output-directory expected-sha256}
-out=${2:?Output directory}
-sha=${3:?Expected SHA-256}
-test "$(shasum -a 256 "$pub" | cut -d' ' -f1)" = "$sha"
-test "$(stat -f %z "$pub")" = 1249
+out=${1:?Usage: build-web.sh output-directory}
 mkdir -p "$out"
 app="$out/Oh My Vault.app"
 mkdir "$app"
 c="$app/Contents"
 mkdir -p "$c/MacOS" "$c/Resources" "$c/Frameworks"
-cp "$pub" "$c/Resources/board.pub"
 cp "$(pkg-config --variable=libdir libusb-1.0)/libusb-1.0.0.dylib" "$c/Frameworks/"
 cp "$(pkg-config --variable=prefix libusb-1.0)/COPYING" "$c/Resources/libusb-COPYING.txt"
-cp ../../LICENSE "$c/Resources/LICENSE.txt"
+cp LICENSE "$c/Resources/LICENSE.txt"
 license="$(go env GOROOT)/LICENSE"
 [[ -f "$license" ]] || license="$(go env GOROOT)/../LICENSE"
 cp "$license" "$c/Resources/Go-LICENSE.txt"
@@ -28,8 +23,8 @@ cat >"$c/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>local.ohmyvault.pqweb</string>
 <key>CFBundleIconFile</key><string>AppIcon.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.1.0</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>0.3.0</string>
+<key>CFBundleVersion</key><string>3</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>
@@ -62,9 +57,9 @@ done
   }
   open(my $f,">:raw",$out) or die $!;
   print $f pack("a4N","icns",8+length($icons)).$icons;
-' "$tmp/AppIcon.iconset" "$c/Resources/AppIcon.icns" 
+' "$tmp/AppIcon.iconset" "$c/Resources/AppIcon.icns"
 bin="$c/MacOS/OMVWeb"
-go build -trimpath -buildvcs=false -ldflags "-s -w -X main.webKeySHA=$sha -extldflags=-Wl,-headerpad_max_install_names" -o "$bin" .
+go build -trimpath -buildvcs=false -ldflags "-s -w -X main.webMode=app -extldflags=-Wl,-headerpad_max_install_names" -o "$bin" .
 dep=$(otool -L "$bin"|awk '/libusb-1.0.0.dylib/{print $1}')
 install_name_tool -change "$dep" '@executable_path/../Frameworks/libusb-1.0.0.dylib' "$bin"
 codesign --force --sign - "$c/Frameworks/libusb-1.0.0.dylib"

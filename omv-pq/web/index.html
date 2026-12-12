@@ -67,7 +67,7 @@
     <strong id="filename" dir="auto"></strong><small id="meta"></small>
     <progress hidden id="bar" max="100"></progress>
     <span id="caption" role="status"></span>
-    <button id="reveal" class="link" hidden>Показать в Finder</button>
+    <button id="reveal" class="link" hidden>Открыть папку</button>
    </div>
   </div>
   <div class="folder"><svg><use href="#folder"/></svg><div><span>Сохранить в</span><strong id="folderName">Загрузки</strong></div><button id="choose" class="link">Изменить</button></div>
@@ -77,27 +77,53 @@
  <aside>
   <div class="keycard">
    <svg class="wave" id="waves" viewBox="0 0 360 236" preserveAspectRatio="none" aria-hidden="true"></svg>
-   <div class="keyhead"><svg><use href="#key"/></svg>Открытый ключ</div>
-   <h2>OMV PQ</h2>
+   <div class="keyhead"><svg><use href="#key"/></svg>Открытый ключ<button id="manage" aria-label="Управление ключом" hidden>Изменить</button></div>
+   <h2 id="keyHeading">Открытый ключ</h2>
    <div class="algo">ML-KEM-768 <span>+</span> P-256</div>
-   <div class="fp"><span>Отпечаток SHA-256</span><div><code id="finger">•••• •••• … •••• ••••</code><button class="icon" id="copy" title="Скопировать полный отпечаток" aria-label="Скопировать полный отпечаток"><svg><use id="copyIcon" href="#copy"/></svg></button></div></div>
+   <button id="addKey" disabled>＋ Добавить ключ</button>
+   <div class="fp" id="fingerprint" hidden><span>Отпечаток SHA-256</span><div><code id="finger">•••• •••• … •••• ••••</code><button class="icon" id="copy" title="Скопировать полный отпечаток" aria-label="Скопировать полный отпечаток"><svg><use id="copyIcon" href="#copy"/></svg></button></div></div>
   </div>
+  <p id="keyWarning" role="alert" hidden></p>
   <div class="notes">
    <div class="note"><svg><use id="hintIcon" href="#chip"/></svg><div><h3 id="hintTitle">Плата не нужна</h3><p id="hint">Для шифрования достаточно открытого ключа. Плата понадобится при расшифровке.</p></div></div>
    <div class="note"><svg><use href="#shield"/></svg><div><h3>Оригинал сохранится</h3><p id="format">Вы получите отдельный файл с расширением .omvpq.</p></div></div>
   </div>
  </aside>
  </div>
- <footer><span><i></i>Локально на этом Mac</span><button class="plain" id="quit"><svg><use href="#exit"/></svg>Завершить сеанс</button></footer>
+ <footer><span><i></i>Локально на этом компьютере</span><button class="plain" id="quit"><svg><use href="#exit"/></svg>Завершить сеанс</button></footer>
 </main>
+<dialog id="keys" aria-labelledby="keyTitle">
+ <button class="icon close" aria-label="Закрыть" id="keyClose"><svg><use href="#x"/></svg></button>
+ <div class="keymark"><svg><use href="#key"/></svg></div>
+ <h2 id="keyTitle">Добавить ключ</h2>
+ <div id="keySources">
+  <p>Выберите открытый ключ OMV PQ или прочитайте его с платы. На этом компьютере сохраняется одна копия ключа для шифрования.</p>
+  <input hidden type="file" id="keyPicker" accept=".pub">
+  <button class="primary" id="keyFile"><svg><use href="#folder"/></svg>Выбрать файл .pub</button>
+  <button class="secondary" id="keyDevice"><svg><use href="#chip"/></svg>Считать с платы</button>
+  <div id="activeKey" hidden>
+   <h3>Текущий отпечаток SHA-256</h3>
+   <code id="currentDigest"></code>
+   <div class="keyActions"><button class="link" id="downloadKey">Скачать .pub</button><button class="danger" id="removeKey">Удалить ключ</button></div>
+  </div>
+ </div>
+ <div id="keyReview" hidden>
+  <p id="keyInfo"></p>
+  <h3>SHA-256</h3><code id="newDigest"></code>
+  <button class="primary" id="keyConfirm">Подтвердить ключ</button>
+  <button class="secondary" id="keyBack">Назад</button>
+ </div>
+ <p id="keyStatus" role="status" hidden></p>
+</dialog>
 <dialog id="guide">
  <button class="icon close" aria-label="Закрыть" id="close"><svg><use href="#x"/></svg></button>
  <h2>Как пользоваться</h2>
- <h3>Шифрование</h3><p>Выберите один файл или перетащите его из Finder. Измените папку сохранения, если нужно. Зашифрованная копия получит расширение .omvpq.</p>
+ <h3>Открытый ключ</h3><p>Добавьте файл .pub формата OMV PQ или считайте ключ с платы. Сверьте полный отпечаток и подтвердите выбор. Чтобы заменить, скачать или удалить ключ, нажмите «Изменить» на карточке ключа.</p>
+ <h3>Шифрование</h3><p>Выберите один файл или перетащите его из папки. Измените папку сохранения, если нужно. Зашифрованная копия получит расширение .omvpq.</p>
  <h3>Расшифровка</h3><p>Подключите свою плату по USB. Выберите файл OMV PQ и введите пользовательский PIN OpenPGP на экране платы. Браузер никогда не запрашивает PIN.</p>
  <h3>Отпечаток открытого ключа</h3><code id="digest"></code>
  <p>Это экспериментальный формат OMV PQ. Файлы GnuPG и зашифрованные разделы microSD здесь не открываются. При потере платы доступ к файлам можно утратить. Храните отдельную резервную копию.</p>
- <p>Обработка идёт на Mac. Для результата нужно свободное место в выбранной папке. После работы завершите сеанс.</p>
+ <p>Обработка идёт на этом компьютере. Для результата нужно свободное место в выбранной папке. После работы завершите сеанс.</p>
 </dialog>
 <div id="toast" role="status" hidden></div>
 </body></html>

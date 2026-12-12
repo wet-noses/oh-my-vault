@@ -200,7 +200,7 @@ func run(args []string) error {
 	})
 }
 func main() {
-	if webKeySHA != "" {
+	if webMode == "app" {
 		launchWeb()
 		return
 	}

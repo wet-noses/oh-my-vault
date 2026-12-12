@@ -93,3 +93,28 @@ dialog h3{margin-top:20px}dialog p+p,dialog code+p{margin-top:13px}
 @media(max-width:540px){.top,main{width:calc(100% - 28px)}.logo{font-size:17px;gap:7px}.logo img{width:29px;height:29px}.device{font-size:12px}.tabs button{font-size:13px;gap:4px}.tabs button svg{width:16px}.work#work,section.work{padding:13px;border-radius:17px}#drop{margin-top:14px;height:220px}#drop strong{font-size:17px}.folder{margin:17px 3px}footer,footer button.plain{font-size:12px}#action{height:48px}footer span i{display:none}#art{width:140px;height:93px}}
 @media(max-width:390px){.tabs button svg,.device i{display:none}.device{font-size:11px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.keyhead{flex-wrap:wrap}
+#manage{margin-left:auto;font-size:13px;border-bottom:1px solid #aff5e178}
+#manage:hover{color:white}
+#keyHeading{font-size:clamp(23px,2.4vw,27px);line-height:1.13}
+#addKey{margin-top:24px;width:100%;padding:12px;border-radius:10px;background:#a5f1d3;color:#0c3834;font-weight:625}
+#addKey:hover{background:#c1ffe4}
+#keys{width:440px;max-height:92vh}
+#keys h2{margin-bottom:13px;font-size:23px}
+#keys h3{margin:18px 0 7px;font-size:14px}
+#keys code{display:block;word-break:break-all;border-radius:10px;padding:13px;background:#f1f6f4;border:1px solid var(--line);font-size:14px;line-height:1.7}
+#keys button:disabled{opacity:.55}
+#keys .primary,#keys .secondary{width:100%;height:46px;border-radius:11px;font-size:15px}
+#keys .primary{background:var(--green);color:white;margin-top:18px}
+#keys .primary:hover{background:#0b5749}
+#keys .secondary{color:var(--green);border:1px solid #c5dcd5;margin-top:10px}
+#keys .secondary:hover{background:#f1faf6}
+#keys .destructive{background:#ac3d33}
+#keys .destructive:hover{background:#93382b}
+.keyActions{display:flex;gap:12px;justify-content:space-between;margin-top:16px}
+.danger{font-size:14px;color:#a43f35}
+.keymark{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:#e4f6ef;margin-bottom:16px}
+.keymark svg{width:24px;height:24px;stroke:var(--green);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#keyStatus,#keyWarning{padding:10px 12px;border-radius:10px;background:#eaf7f1;color:var(--green);margin-top:15px}
+#keyStatus.bad,#keyWarning{background:#fff0eb;color:#913726}
+@media(max-width:480px){footer,footer button.plain{font-size:11px}footer{gap:9px}#keys{padding:21px}}
