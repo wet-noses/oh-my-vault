@@ -1,0 +1,2 @@
+# Keep vendored sources and test vectors byte-for-byte, including CRLF.
+pico-keys-sdk/** -text

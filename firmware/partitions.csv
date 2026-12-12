@@ -1,0 +1,6 @@
+# Name, Type, SubType, Offset, Size, Flags
+factory,app,factory,0x20000,1920K,
+part0,64,1,0x200000,1M,
+efuse_em,data,efuse,0x300000,8K,
+nvs,data,nvs,0x310000,24K,
+phy_init,data,phy,0x316000,4K,

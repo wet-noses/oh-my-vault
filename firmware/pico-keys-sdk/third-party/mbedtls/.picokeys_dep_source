@@ -1,0 +1,2 @@
+REPO=https://github.com/Mbed-TLS/mbedtls.git
+REF=v3.6.7
